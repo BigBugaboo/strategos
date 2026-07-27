@@ -441,6 +441,13 @@ input:focus-visible {
   font-size: 9px;
   font-style: normal;
   text-align: right;
+  transition: opacity 0.12s ease;
+}
+/* The remove button shares the right edge with the session count; hide the
+   count while hovering so the two never overlap. */
+.project-group:hover .project-group-toggle em,
+.project-group:focus-within .project-group-toggle em {
+  opacity: 0;
 }
 .group-session-list {
   display: grid;
