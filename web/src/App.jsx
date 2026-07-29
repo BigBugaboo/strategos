@@ -822,6 +822,38 @@ function ProjectContextBar({
     }
   };
 
+  // Open the system folder picker and register the chosen repo directly. Falls
+  // back to manual path entry when the picker is unavailable (e.g. non-macOS).
+  const pickAndAddProject = async () => {
+    if (browsing || saving) return;
+    setMessage("");
+    setBrowsing(true);
+    let picked;
+    try {
+      const result = await api("/api/pick-directory", { method: "POST", body: "{}" });
+      picked = result.path;
+    } catch (requestError) {
+      setBrowsing(false);
+      if (/only available on macOS/i.test(requestError.message)) {
+        setAdding(true); // reveal manual entry as a fallback
+      } else {
+        setMessage(requestError.message);
+      }
+      return;
+    }
+    setBrowsing(false);
+    if (!picked) return; // the user cancelled the dialog
+    setSaving(true);
+    try {
+      await onAdd(picked);
+      setMenu(null);
+    } catch (requestError) {
+      setMessage(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const hasSubRepos = Boolean(subRepos && subRepos.length);
   return (
     <>
@@ -952,10 +984,21 @@ function ProjectContextBar({
                   </div>
                 </form>
               ) : (
-                <button type="button" onClick={() => setAdding(true)}>
-                  <PlusSquare />
-                  Add local project
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={browsing || saving}
+                    onClick={() => void pickAndAddProject()}
+                  >
+                    <PlusSquare />
+                    {browsing ? "Opening picker…" : saving ? "Adding…" : "Add local project"}
+                  </button>
+                  {message && (
+                    <p className="project-context-add-error" role="alert">
+                      {message}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
