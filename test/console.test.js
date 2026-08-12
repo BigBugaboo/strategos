@@ -796,9 +796,10 @@ test("Ctrl+C requires confirmation before cancelling active planning", async () 
   assert.doesNotMatch(output, /Goodbye\./);
 });
 
-test("Ctrl+C does not hide an active worker execution", async () => {
+test("a single Ctrl+C warns but does not cancel active worker execution", async () => {
   const input = new PassThrough();
   const captured = captureOutput();
+  let executionSignal;
   let executionStarted;
   let finishExecution;
   const started = new Promise((resolve) => {
@@ -809,7 +810,8 @@ test("Ctrl+C does not hide an active worker execution", async () => {
   });
   const options = consoleOptions(input, captured.output, {
     env: { TERM: "xterm-256color" },
-    runPlanFn: async () => {
+    runPlanFn: async ({ signal }) => {
+      executionSignal = signal;
       executionStarted();
       return execution;
     },
@@ -823,6 +825,7 @@ test("Ctrl+C does not hide an active worker execution", async () => {
   await started;
   input.write("\u0003");
   await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(executionSignal.aborted, false);
   finishExecution({
     dryRun: false,
     runId: "run-active",
@@ -833,7 +836,56 @@ test("Ctrl+C does not hide an active worker execution", async () => {
   await session;
 
   const output = stripAnsi(captured.read());
-  assert.match(output, /Worker execution is still running/);
+  assert.match(output, /Press Ctrl\+C again within 3 seconds to cancel worker execution/);
   assert.match(output, /Status succeeded/);
+  assert.doesNotMatch(output, /Goodbye\./);
+});
+
+test("a second Ctrl+C cancels active worker execution and records interruption", async () => {
+  const input = new PassThrough();
+  const captured = captureOutput();
+  let executionSignal;
+  let executionStarted;
+  const started = new Promise((resolve) => {
+    executionStarted = resolve;
+  });
+  const sessionStore = memorySessionStore();
+  const options = consoleOptions(input, captured.output, {
+    env: { TERM: "xterm-256color" },
+    sessionStore,
+    runPlanFn: async ({ signal }) => {
+      executionSignal = signal;
+      executionStarted();
+      return new Promise((resolve) => {
+        signal.addEventListener("abort", () => resolve({
+          dryRun: false,
+          runId: "run-cancelled",
+          manifest: { id: "run-cancelled", status: "interrupted", tasks: {} },
+        }), { once: true });
+      });
+    },
+  });
+  input.isTTY = true;
+  captured.output.isTTY = true;
+  captured.output.columns = 72;
+
+  const session = startConsole(options);
+  input.write("Ship the feature\n/run\n");
+  await started;
+  input.write("\u0003");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(executionSignal.aborted, false);
+  input.write("\u0003");
+  await new Promise((resolve) => setImmediate(resolve));
+  input.end("/exit\n");
+  await session;
+
+  const output = stripAnsi(captured.read());
+  assert.match(output, /Cancelling worker execution/);
+  assert.match(output, /Status interrupted/);
+  const sessions = await sessionStore.list();
+  const sessionState = sessions.find((item) => item.plan);
+  assert.equal(sessionState.status, "interrupted");
+  assert.equal(sessionState.error, null);
   assert.doesNotMatch(output, /Goodbye\./);
 });

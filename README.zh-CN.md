@@ -110,6 +110,8 @@ Strategos 自身不接入模型 SDK、模型 API 或额外密钥。默认 `auto`
 校验并展示 preview，随后立即创建 worker worktree 并运行任务。如果希望先人工
 检查，可在输入目标前执行 `/mode manual`，之后再用 `/run` 批准执行。规划过程中
 第一次按 `Ctrl+C` 只会提示中断风险，三秒内再次按下才会取消 strategist 调用；
+Worker 任务执行中同样支持两次 `Ctrl+C` 取消整个运行，中断后的证据和会话
+记录会保留，可用 `/resume` 继续；
 空闲时按 `Ctrl+C` 会退出指令台。中断或失败的任务会保留本地会话记录，下次启动
 会提示 `/resume`。在交互式终端中，无参数 `/resume` 会打开 Claude Code 风格的
 会话选择器：使用上下键查看带标题和描述的历史会话，按 Enter 恢复，按 Esc 返回。
