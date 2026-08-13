@@ -138,7 +138,7 @@ function consoleHelp(ui = createTerminalUi()) {
   /init           Initialize Strategos without overwriting existing files
   /clear          Clear the terminal
   /help           Show this help
-  /exit           Exit Strategos (Ctrl+C also exits when idle)
+  /exit           Exit Strategos (Ctrl+C exits when idle; cancels planning or worker execution after confirmation)
 
 ${ui.muted("Enter ordinary text to ask the strategist CLI to create a task graph.")}`;
 }
@@ -235,6 +235,9 @@ export async function startConsole(options) {
   let planningController;
   let planningInterruptArmed = false;
   let planningInterruptTimer;
+  let executionController;
+  let executionInterruptArmed = false;
+  let executionInterruptTimer;
   let executionActive = false;
   let webUrl;
   let shouldExit = false;
@@ -302,6 +305,11 @@ export async function startConsole(options) {
     if (planningInterruptTimer) clearTimeout(planningInterruptTimer);
     planningInterruptTimer = undefined;
   };
+  const resetExecutionInterrupt = () => {
+    executionInterruptArmed = false;
+    if (executionInterruptTimer) clearTimeout(executionInterruptTimer);
+    executionInterruptTimer = undefined;
+  };
   if (interactive) {
     rl.on("SIGINT", () => {
       if (planningController) {
@@ -321,10 +329,19 @@ export async function startConsole(options) {
         return;
       }
       if (executionActive) {
-        writeLine(
-          output,
-          `\n${ui.warning("Worker execution is still running; cancellation is not supported yet.")}`,
-        );
+        if (!executionInterruptArmed) {
+          executionInterruptArmed = true;
+          writeLine(
+            output,
+            `\n${ui.warning("Press Ctrl+C again within 3 seconds to cancel worker execution.")}`,
+          );
+          executionInterruptTimer = setTimeout(resetExecutionInterrupt, 3_000);
+          executionInterruptTimer.unref?.();
+          return;
+        }
+        resetExecutionInterrupt();
+        writeLine(output, `\n${ui.warning("Cancelling worker execution...")}`);
+        executionController?.abort();
         return;
       }
       shouldExit = true;
@@ -386,6 +403,7 @@ export async function startConsole(options) {
     });
     writeLine(output, `${ui.info("Executing")}  Starting the current plan...`);
     executionActive = true;
+    executionController = new AbortController();
     let eventCheckpoint = Promise.resolve();
     let checkpointError;
     try {
@@ -393,6 +411,7 @@ export async function startConsole(options) {
         root,
         config,
         planInput: currentPlan,
+        signal: executionController.signal,
         onEvent: (event) => {
           const message = formatEvent(event, ui);
           if (message) writeLine(output, message);
@@ -408,24 +427,34 @@ export async function startConsole(options) {
       });
       await eventCheckpoint;
       if (checkpointError) throw checkpointError;
+      const interrupted = result.manifest.status === "interrupted";
       currentSession = await sessionStore.update(currentSession, {
-        status: result.manifest.status === "succeeded" ? "succeeded" : "failed",
+        status: result.manifest.status === "succeeded"
+          ? "succeeded"
+          : interrupted
+            ? "interrupted"
+            : "failed",
         runId: result.runId,
         manifest: result.manifest,
-        error: result.manifest.status === "succeeded" ? null : "one or more worker tasks failed",
+        error: result.manifest.status === "succeeded" || interrupted
+          ? null
+          : "one or more worker tasks failed",
         finishedAt: new Date().toISOString(),
       });
       writeLine(output, formatManifest(result.manifest, ui));
       return result;
     } catch (error) {
       await eventCheckpoint;
+      const interrupted = executionController.signal.aborted;
       currentSession = await sessionStore.update(currentSession, {
-        status: "failed",
-        error: String(error.message || error).slice(0, 4_000),
+        status: interrupted ? "interrupted" : "failed",
+        error: interrupted ? null : String(error.message || error).slice(0, 4_000),
         finishedAt: new Date().toISOString(),
       });
       throw error;
     } finally {
+      resetExecutionInterrupt();
+      executionController = undefined;
       executionActive = false;
     }
   };

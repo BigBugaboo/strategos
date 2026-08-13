@@ -39,8 +39,10 @@ no worktree and grants no write permission. Invalid or failed strategist output
 is reported as an error rather than replaced with a hidden local plan. The
 first `Ctrl+C` during planning warns that interruption will cancel the task;
 press it again within three seconds to terminate the strategist process and
-return to the console. When no planning call is active, `Ctrl+C` exits
-Strategos.
+return to the console. The same two-step `Ctrl+C` cancels an active worker run:
+the first press warns, the second press aborts the run's process groups and
+keeps the worktrees, reports, and session journal for `/resume`. When no
+planning call or worker run is active, `Ctrl+C` exits Strategos.
 
 The default can be changed in `.strategos/config.json`:
 
@@ -164,7 +166,7 @@ sessions also remain inspectable but are never offered for recovery.
 | `/init` | Initialize Strategos without overwriting existing files. |
 | `/clear` | Clear an interactive terminal. |
 | `/help` | Show command help. |
-| `/exit` | Close the console. Idle `Ctrl+C` is the keyboard equivalent. |
+| `/exit` | Close the console. Idle `Ctrl+C` is the keyboard equivalent; during planning or worker execution it cancels after confirmation. |
 
 ## Terminal presentation
 
@@ -191,7 +193,9 @@ Use `/agents` when full command versions or failure details are needed.
 During automatic or explicit execution, the console reports when the run
 starts, each worktree is being prepared, each agent starts, tasks succeed or
 fail, dependencies are skipped, and the final manifest is complete. It then
-prints task branches and errors for review.
+prints task branches and errors for review. An active run can be cancelled by
+pressing `Ctrl+C` twice within three seconds; the run is recorded as
+`interrupted`, its evidence stays on disk, and the session remains resumable.
 
 ## Repository cleanliness
 
@@ -212,9 +216,9 @@ starts until the repository is clean and the goal is entered again.
 - Each goal or recovery attempt starts a fresh non-interactive strategist call.
   Native vendor chat history is not imported; recovery uses the provider-neutral
   Strategos journal instead.
-- Worker tasks cannot yet be cancelled from the console after execution starts.
-  Pressing `Ctrl+C` during execution reports this limitation and keeps the
-  console attached until the run finishes.
+- Cancelling a run stops the strategist and worker process groups and preserves
+  the durable session; per-task native provider transcripts are not retained by
+  Strategos.
 - The console renders a scrolling event stream rather than a full-screen TUI.
 - Branch integration remains human-controlled; Strategos does not merge or
   push agent branches automatically.

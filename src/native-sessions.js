@@ -242,13 +242,33 @@ export async function scanNativeSessions({
   const requested = sources.filter((source) => SCANNERS[source]);
   const batches = await Promise.all(requested.map((source) => SCANNERS[source](home)));
   const all = batches.flat();
-  for (const descriptor of all) {
-    descriptor.matchesProject = Boolean(
-      resolvedProject && descriptor.cwd && path.resolve(descriptor.cwd) === resolvedProject,
-    );
+  const matched = await Promise.all(
+    all.map(async (descriptor) => ({
+      ...descriptor,
+      matchesProject: await matchesProjectRoot(resolvedProject, descriptor.cwd),
+    })),
+  );
+  matched.sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)));
+  return matched.slice(0, limit);
+}
+
+// A session matches the registered project when its working directory is the
+// project root or lives inside it (for example a nested sub-repository checkout
+// or a subdirectory), so those transcripts group under "This project". Symlinked
+// working directories are resolved through their real location where possible.
+async function matchesProjectRoot(projectRoot, sessionCwd) {
+  if (!projectRoot || !sessionCwd) return false;
+  try {
+    const [project, cwd] = await Promise.all([
+      fs.realpath(projectRoot),
+      fs.realpath(path.resolve(sessionCwd)),
+    ]);
+    const relative = path.relative(project, cwd);
+    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  } catch {
+    const relative = path.relative(projectRoot, path.resolve(sessionCwd));
+    return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
   }
-  all.sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)));
-  return all.slice(0, limit);
 }
 
 // The client only needs display metadata; the absolute transcript path stays on

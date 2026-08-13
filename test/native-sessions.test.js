@@ -58,16 +58,27 @@ test("scans Claude and Codex transcripts and flags the current project", async (
     ],
   );
 
-  const sessions = await scanNativeSessions({ home, projectRoot });
-  assert.equal(sessions.length, 2);
+  // A transcript whose working directory is a nested checkout of the project
+  // still groups under "This project".
+  const nestedId = "0a0a0a0a-1b1b-4c2c-9d3d-4e4e4e4e4e4e";
+  await writeLines(path.join(home, ".claude", "projects", "-Users-dev-app", `${nestedId}.jsonl`), [
+    { type: "user", cwd: path.join(projectRoot, "services", "billing"), message: { role: "user", content: "Fix the billing job" } },
+  ]);
 
-  const claude = sessions.find((session) => session.source === "claude");
+  const sessions = await scanNativeSessions({ home, projectRoot });
+  assert.equal(sessions.length, 3);
+
+  const claude = sessions.find((session) => session.source === "claude" && session.nativeSessionId === claudeId);
   assert.equal(claude.nativeSessionId, claudeId);
   assert.equal(claude.title, "Add a login form");
   assert.equal(claude.cwd, projectRoot);
   assert.equal(claude.gitBranch, "feature/login");
   assert.equal(claude.matchesProject, true);
   assert.equal(claude.id, `claude-${claudeId}`);
+
+  const nested = sessions.find((session) => session.nativeSessionId === nestedId);
+  assert.equal(nested.cwd, path.join(projectRoot, "services", "billing"));
+  assert.equal(nested.matchesProject, true);
 
   const codex = sessions.find((session) => session.source === "codex");
   assert.equal(codex.nativeSessionId, codexId);

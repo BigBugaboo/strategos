@@ -36,8 +36,9 @@ Strategos provides a small neutral layer:
   run immediately; `/mode manual` restores an explicit execution gate.
 - **Durable recovery context**: goals, plans, progress, and failures are
   checkpointed locally so `/resume` can give a strategist the prior context.
-- **Interrupt and resume**: the Web inspector can stop active strategist and
-  worker CLI process groups without discarding the durable Session context.
+- **Interrupt and resume**: the console and the Web inspector can stop active
+  strategist and worker CLI process groups without discarding the durable
+  Session context.
 - **Image context**: `/attach <path>` sends PNG, JPEG, GIF, or WebP evidence to
   the strategist and copies it into every isolated worker worktree.
 - **Single-CLI multi-session mode**: one healthy agent CLI is enough. Strategos
@@ -132,7 +133,9 @@ AI provider. The default `auto` execution mode validates and previews the plan,
 then immediately starts its worker tasks. Use `/mode manual` before entering a
 goal when you want the console to stop for review and wait for `/run`. Press
 `Ctrl+C` once during planning to show an interruption warning, then press it
-again within three seconds to cancel the strategist call. Press it while idle
+again within three seconds to cancel the strategist call. While worker tasks are
+running, the same two-step `Ctrl+C` cancels the active run and leaves its
+evidence and session journal intact for `/resume`. Press `Ctrl+C` while idle
 to exit the console. Interrupted or failed work remains in a local session
 journal. The next launch offers `/resume`. In an interactive terminal, it opens
 a Claude Code-style picker: use the arrow keys to review session titles and
